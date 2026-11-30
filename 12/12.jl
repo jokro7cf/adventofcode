@@ -1,3 +1,4 @@
+import JuMP, Cbc
 Shape = Vector{BitMatrix}
 
 function create_variants(mx::BitMatrix)::Vector{BitMatrix}
@@ -61,6 +62,7 @@ function fits(mx, i, j, mx_other)::Bool
     (x, y) = Tuple(size(mx))
     i + size(mx_other, 1) - 1 <= x && j + size(mx_other, 2) - 1 <= y
 end
+
 
 function get_ranges(i, j, mx_other)
     range_x = i:i+size(mx_other, 1) - 1
@@ -136,11 +138,8 @@ function place_dp(dims::Tuple{Int, Int}, presents::Vector{Int}, shapes::Vector{S
 
     function calculate(dims::Tuple{Int, Int}, presents::Vector{Int})::Vector{BitMatrix}
         yield()
-        #println("Calculating for $dims $presents")
-        #sleep(1)
         sols::Vector{BitMatrix} = []
         begin
-            #pres = copy(presents)
             # Any with one less present and then adding the missing present
             for index in findall(presents .> 0)
                 pres = copy(presents)
@@ -203,6 +202,30 @@ function place_dp(dims::Tuple{Int, Int}, presents::Vector{Int}, shapes::Vector{S
     end
     dp_matrix[(dims, presents)]
 end
+
+
+function place_ilp(tree::Tree, shapes::Vector{Shape})
+    vars_in_cells = fill(Vector{JuMP.VaraibleRef}(), tree.size)
+    model = JuMP.Model(Cbc.Optimizer)
+    for present_type in eachindex(tree.presents)
+        for _ in 1:tree.presents[present_type]
+            positions = []
+            for variant in shapes[present_type]
+                for i in 1:tree.size[1]
+                    for j in 1:tree.size[2]
+                        if fits(vars_in_cells, i, j, variant)
+                            var = JuMP.@variable(model, binary = true)
+                            push!(positions, var)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# place_ilp()
+
 
 vol(shape) = sum(shape[1])
 
