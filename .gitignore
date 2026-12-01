@@ -1,0 +1,9 @@
+*.class
+*.log
+hs_err_pid*
+.metals/
+.bloop/
+project/**/metals.sbt
+.scala-build/
+.bsp
+.vscode/launch.json
