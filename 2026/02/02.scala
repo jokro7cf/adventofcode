@@ -1,24 +1,5 @@
 package aoc2026.day02;
-// object MyInt:
-//   def unapply(s: String): Option[Int] = s.toIntOption
 
-// def parse(str: String): Int = 
-//     str match 
-//         case s"${MyInt(id)}" => id
-
-// def collectMax(map: Map[Int, Int], c: Int) :Set[Int]=
-//     if c > 0 then
-//         val (key, _) = map.maxBy(_._2)
-//         Set[Int](key) ++ collectMax(map - key, c - 1)
-//     else
-//         Set()
-
-// def collectMin(map: Map[Int, Int], c: Int) :Set[Int]=
-//     collectMax(map.map((k,v) => k -> -v), c)
-
-
-import aoc2026.{day02 => _1}
-import aoc2026.{day02 => _2}
 def colour_dist(colours: Map[Char, Int])(a: Char, b: Char): Int =
     val posa = colours(a)
     val posb = colours(b)
