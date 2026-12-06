@@ -51,13 +51,17 @@ def coords_around(point: (Int, Int), dist: Int): Set[(Int, Int)] =
     val center = connections._2.keys.filter(a => depths.map(m => m(a)).toSet.size == 1)
     println(center)
 
-    // Part 2 - Idea: BFS gives the manhattan distance. Determine manhattan distance to the three coords we now. 
+    // Part 2 - Idea: BFS gives the manhattan distance. Determine manhattan distance to the three coords we know. 
     // In my input there was one with small distance to Id 2. We enumerate all coords around ID 2 and test if any of them have the right distance to the other coords.
     val distances = bfs(connections)(2026)
     val distTo1 = distances(1)
     val distTo2 = distances(2)
     val distTo3 = distances(3)
     println(s"1 = $distTo1,   2 = $distTo2,  3 = $distTo3")
-    println(coords_around((29, 59), distTo2)
-                .filter(coords => manhattan_dist(coords, (47, 30)) == distTo1)
-                .filter(coords => manhattan_dist(coords, (56, 35)) == distTo3))
+    println(
+        for 
+            coords <- coords_around((29, 59), distTo2)
+            if manhattan_dist(coords, (47, 30)) == distTo1
+            if manhattan_dist(coords, (56, 35)) == distTo3
+        yield coords
+    )
