@@ -7,7 +7,6 @@ def connect(connections: Connections, a: Int, b: Int): Connections =
     val (set, map) = connections
     val newMap = map + ((a, map.lift(a).getOrElse(Set[Int]()) + b),(b, map.lift(b).getOrElse(Set[Int]()) + a))
     (set + smallerFirst(a,b), newMap)
-def isConnected(connections: Connections, a: Int, b: Int): Boolean = connections._1.contains(smallerFirst(a,b))
 
 def parse(connections: Connections, line: String) : Connections =
     line match
@@ -32,13 +31,14 @@ def bfs(connections: Connections)(start: Int) : Map[Int, Int] =
 def manhattan_dist(a: (Int, Int), b: (Int, Int)): Int = 
     Math.abs(a._1 - b._1) + Math.abs(a._2 - b._2)
 
-def diff(a: (Int, Int), b: (Int, Int)): (Int, Int) = (a._1 - b._1, a._2 - b._2)
-
-// Brute force coordinates around point with manhattan distance. 
-// Actually we could be smarter, for a given first coord there are only two second coordinates 
-// on the circle around point
 def coords_around(point: (Int, Int), dist: Int): Set[(Int, Int)] = 
-    Range(0, dist * 2).map(_ - dist).flatMap(a => Range(0, dist * 2).map(_ - dist).map(b => diff(point, (a,b))).filter(tup => manhattan_dist(point, tup) == dist)).toSet
+    val coors = for 
+        a <- point._1 - dist to point._1 + dist
+        // For fixed coordinate, there are two spots on the circle around point
+        d = dist - Math.abs(point._1 - a)
+        b <- List(point._2 + d, point._2 - d)
+    yield (a,b)
+    coors.toSet
 
 @main def AOC2026(args: String*): Unit =
     val init: Connections = (Set[Coords](), Map[Int, Set[Int]]().withDefaultValue(Set[Int]()))
@@ -58,7 +58,6 @@ def coords_around(point: (Int, Int), dist: Int): Set[(Int, Int)] =
     val distTo2 = distances(2)
     val distTo3 = distances(3)
     println(s"1 = $distTo1,   2 = $distTo2,  3 = $distTo3")
-    //println(coords_around((29, 59), distTo2))
     println(coords_around((29, 59), distTo2)
                 .filter(coords => manhattan_dist(coords, (47, 30)) == distTo1)
                 .filter(coords => manhattan_dist(coords, (56, 35)) == distTo3))
