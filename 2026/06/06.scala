@@ -29,13 +29,16 @@ def bfs(connections: Connections)(start: Int) : Map[Int, Int] =
             case scala.collection.immutable.Nil => levels
     visit(List(start), Map((start, 0)))
 
-def manhatten_dist(a: (Int, Int), b: (Int, Int)): Int = 
+def manhattan_dist(a: (Int, Int), b: (Int, Int)): Int = 
     Math.abs(a._1 - b._1) + Math.abs(a._2 - b._2)
 
 def diff(a: (Int, Int), b: (Int, Int)): (Int, Int) = (a._1 - b._1, a._2 - b._2)
 
+// Brute force coordinates around point with manhattan distance. 
+// Actually we could be smarter, for a given first coord there are only two second coordinates 
+// on the circle around point
 def coords_around(point: (Int, Int), dist: Int): Set[(Int, Int)] = 
-    Range(0, dist * 2).map(_ - dist).flatMap(a => Range(0, dist * 2).map(_ - dist).map(b => diff(point, (a,b))).filter(tup => manhatten_dist(point, tup) == dist)).toSet
+    Range(0, dist * 2).map(_ - dist).flatMap(a => Range(0, dist * 2).map(_ - dist).map(b => diff(point, (a,b))).filter(tup => manhattan_dist(point, tup) == dist)).toSet
 
 @main def AOC2026(args: String*): Unit =
     val init: Connections = (Set[Coords](), Map[Int, Set[Int]]().withDefaultValue(Set[Int]()))
@@ -48,7 +51,7 @@ def coords_around(point: (Int, Int), dist: Int): Set[(Int, Int)] =
     val center = connections._2.keys.filter(a => depths.map(m => m(a)).toSet.size == 1)
     println(center)
 
-    // Part 2 - Idea: BFS gives the manhatten distance. Determine manhatten distance to the three coords we now. 
+    // Part 2 - Idea: BFS gives the manhattan distance. Determine manhattan distance to the three coords we now. 
     // In my input there was one with small distance to Id 2. We enumerate all coords around ID 2 and test if any of them have the right distance to the other coords.
     val distances = bfs(connections)(2026)
     val distTo1 = distances(1)
@@ -57,5 +60,5 @@ def coords_around(point: (Int, Int), dist: Int): Set[(Int, Int)] =
     println(s"1 = $distTo1,   2 = $distTo2,  3 = $distTo3")
     //println(coords_around((29, 59), distTo2))
     println(coords_around((29, 59), distTo2)
-                .filter(coords => manhatten_dist(coords, (47, 30)) == distTo1)
-                .filter(coords => manhatten_dist(coords, (56, 35)) == distTo3))
+                .filter(coords => manhattan_dist(coords, (47, 30)) == distTo1)
+                .filter(coords => manhattan_dist(coords, (56, 35)) == distTo3))
