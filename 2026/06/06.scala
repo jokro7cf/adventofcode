@@ -1,12 +1,10 @@
 package aoc2026.day06;
 
-type Coords = (Int, Int)
-type Connections = (Set[Coords], Map[Int, Set[Int]])
-def smallerFirst(a: Int, b: Int): Coords = if a <= b then (a,b) else (b,a)
-def connect(connections: Connections, a: Int, b: Int): Connections = 
-    val (set, map) = connections
-    val newMap = map + ((a, map.lift(a).getOrElse(Set[Int]()) + b),(b, map.lift(b).getOrElse(Set[Int]()) + a))
-    (set + smallerFirst(a,b), newMap)
+import scala.collection.immutable.Nil
+
+type Connections = Map[Int, Set[Int]]
+def connect(conns: Connections, a: Int, b: Int): Connections = 
+    conns + ((a, conns.getOrElse(a, Set[Int]()) + b),(b, conns.getOrElse(b, Set[Int]()) + a))
 
 def parse(connections: Connections, line: String) : Connections =
     line match
@@ -19,9 +17,9 @@ def bfs(connections: Connections)(start: Int) : Map[Int, Int] =
     def visit(stack: List[Int], levels: Map[Int, Int]): Map[Int, Int] =
         stack match
             case top :: restOfStack => 
-                val next = connections._2(top).filter(not_visited(levels))
+                val next = connections(top).filter(not_visited(levels))
                 visit(restOfStack ++ next, levels ++ next.map(c => (c, levels(top) + 1)))
-            case scala.collection.immutable.Nil => levels
+            case Nil => levels
     visit(List(start), Map((start, 0)))
 
 def manhattan_dist(a: (Int, Int), b: (Int, Int)): Int = 
@@ -36,15 +34,42 @@ def coords_around(point: (Int, Int), dist: Int): Set[(Int, Int)] =
     yield (a,b)
     coors.toSet
 
+def getCorners(conns: Map[Int, Set[Int]]): Iterable[Int] =  conns.filter((k, v) => v.size == 2).keys
+
+def assign_coordinates(connections: Connections): (x: Map[Int, Int], y: Map[Int, Int]) = 
+    val corners = getCorners(connections)
+    val distances = corners.map(corner => corner -> bfs(connections)(corner)).toMap
+    val dists = for 
+        cornerA <- corners
+        cornerB <- corners
+        if cornerA != cornerB
+    yield distances(cornerA)(cornerB)
+    
+    val sideLength = dists.min
+    val topLeft = corners.head
+    val nextCorners = for 
+        corner <- corners
+        if corner != topLeft
+        if distances(topLeft)(corner) == sideLength
+    yield corner
+    val topRight = nextCorners.head
+    val botLeft = nextCorners.tail.head
+    // val botRight = (corners.toSet -- Set(topLeft, topRight, botLeft)).head
+
+    val yCoords = connections.keys.map(id => id -> (distances(topLeft)(id) - distances(topRight)(id) + sideLength) / 2).toMap
+    val xCoords = connections.keys.map(id => id -> (distances(topLeft)(id) - distances(botLeft)(id) + sideLength) / 2).toMap
+    
+    (xCoords, yCoords)
+
 @main def AOC2026(args: String*): Unit =
-    val init: Connections = (Set[Coords](), Map[Int, Set[Int]]().withDefaultValue(Set[Int]()))
+    val init: Connections = Map[Int, Set[Int]]().withDefaultValue(Set[Int]())
     val connections = scala.io.Source.fromFile("2026/06/input").getLines().foldLeft(init)(parse)
 
     // Part 1 - Idea: Use BFS to find a point that has equal distance to all corners
-    val corners = connections._2.filter((k, v) => v.size == 2).keys
+    val corners = getCorners(connections)
     println(corners)
     val depths = corners.map(bfs(connections))
-    val center = connections._2.keys.filter(a => depths.map(m => m(a)).toSet.size == 1)
+    val center = connections.keys.filter(a => depths.map(m => m(a)).toSet.size == 1)
     println(center)
 
     // Part 2 - Idea: BFS gives the manhattan distance. Determine manhattan distance to the three coords we know. 
@@ -61,3 +86,13 @@ def coords_around(point: (Int, Int), dist: Int): Set[(Int, Int)] =
             if manhattan_dist(coords, (56, 35)) == distTo3
         yield coords
     )
+
+    val coordinates = assign_coordinates(connections)
+    val matrix: Map[(Int, Int), Int] = coordinates.x.map((id, x) => x -> coordinates.y(id) -> id)
+    val grid_size = matrix.keys.max._1 + 1
+    val header = "|" + " |"* grid_size + "\n|" + "-|"*grid_size + "\n"
+    val body = Range(0, grid_size).map(x => Range(0, grid_size).map(y => matrix((x,y)).toString()).mkString("|", "|", "|")).mkString(
+        "\n"
+    )
+    // Markdown table
+    println(header + body)
