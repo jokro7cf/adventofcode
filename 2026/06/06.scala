@@ -14,17 +14,13 @@ def parse(connections: Connections, line: String) : Connections =
 
 
 def bfs(connections: Connections)(start: Int) : Map[Int, Int] = 
-    def not_visited(levels: Map[Int, Int])(lamp: Int): Boolean =
-        !levels.contains(lamp)
+    def not_visited(levels: Map[Int, Int])(lamp: Int): Boolean = !levels.contains(lamp)
 
     def visit(stack: List[Int], levels: Map[Int, Int]): Map[Int, Int] =
         stack match
             case top :: restOfStack => 
-                val level = levels(top)
                 val next = connections._2(top).filter(not_visited(levels))
-                val nextStack = restOfStack ++ next
-                val nextLevels = levels ++ next.map(c => (c, level + 1))
-                visit(nextStack, nextLevels)
+                visit(restOfStack ++ next, levels ++ next.map(c => (c, levels(top) + 1)))
             case scala.collection.immutable.Nil => levels
     visit(List(start), Map((start, 0)))
 
