@@ -1,0 +1,196 @@
+package aoc2026.day072;
+
+import scala.collection.immutable.Nil
+import java.nio.file.Path
+import java.nio.file.Files
+import java.nio.charset.Charset
+
+
+def resolve_next(instructs: List[String]): Map[String, (Int, Int)] = 
+    def extract_vars(line: String): Set[String] = 
+        line match
+            case s"$a is at $_" => Set(a)
+            case s"$a is between $b and $c" => Set(a,b,c)
+            case s"$a is $_ from $b" => Set(a,b)
+    def extract_coords(line: String): Option[(Int, Int)] = 
+        line match
+            case s"$n is at $x,$y" => Some((x.toInt,y.toInt))
+            case _ => None
+    def overlap(a1: String, a2: String, b1: String, b2: String): Boolean = a1 == b1 || a1 == b2 || a2 == b1 || a2 == b2
+    def conclude(line1: String, line2: String): List[String] = 
+        (line1, line2) match
+            case (l1,l2) if l1 == l2 => List()
+            case (s"$a is $x1,$y1 from $b", s"$c is at $x2,$y2") if b == c => List(s"$a is at ${x1 + x2},${y1 + y2}")
+            case (s"$a is between $b and $c", s"$d is between $e and $f") if a == d && overlap(b,c, e, f) => ()
+            case _ => List()
+    instructs.toSet.subsets(2).filter(set => extract_vars(set.head).intersect(extract_vars(set.tail.head)).nonEmpty)
+    instructs.flatMap[(String, (Int, Int))](line =>
+        val hasX = line.contains('X')
+        line match
+            case s"$a is at $x,$y" => List((a, (x.toInt,y.toInt)))
+            case s"$a is $x,$y from $b" => 
+                val aCoords = known.get(b).map((bX, bY) => (a, (bX + x.toInt, bY + y.toInt)))
+                val bCoords = known.get(a).map((aX, aY) => (b, (aX - x.toInt, aY - y.toInt)))
+                aCoords ++ bCoords
+            case s"$a is between $b and $c" =>
+                val aCoords = for 
+                    (bX, bY) <- known.get(b)
+                    (cX, cY) <- known.get(c)
+                yield (a, ((bX + cX) / 2, (bY + cY) / 2))
+                val bCoords = for 
+                    (aX, aY) <- known.get(a)
+                    (cX, cY) <- known.get(c)
+                yield (b, (aX - cX + aX, aY - cY + aY))
+                val cCoords = for 
+                    (bX, bY) <- known.get(b)
+                    (aX, aY) <- known.get(a)
+                yield (c, (2*aX - bX, 2*aY - bY))
+                aCoords ++ bCoords ++ cCoords
+    ).toMap
+
+def merge(a: String, b: String, instr: List[String], toMerge: Set[(String, String)]): (List[String], Set[(String, String)]) = 
+    val l = instr.map(line => 
+        line match
+            case s"$c is $x,$y from $d" if c == b => s"$a is $x,$y from $d"
+            case s"$c is $x,$y from $d" if d == b => s"$c is $x,$y from $a"
+            case orig @ s"$c is $x,$y from $d" => orig
+            case s"$c is at $x,$y" if c == b => s"$a is at $x,$y"
+            case orig@ s"$c is at $x,$y" => orig
+            case s"$c is between $d and $e" if b == c => s"$a is between $d and $e"
+            case s"$c is between $d and $e" if b == d => s"$c is between $a and $e"
+            case s"$c is between $d and $e" if b == e => s"$c is between $d and $a"
+            case orig @ s"$c is between $d and $e" => orig
+    ).filter(
+        _ match
+            case s"$a is between $b and $c" if a == b && b == c => false
+            case _ => true
+    )
+    
+    val s = toMerge.filter(_ != (a,b)).map((c,d) => 
+        if c == b then
+            (a,d)
+        else if d == b then
+            (c, a)
+        else
+            (c,d)
+        ).filter((a,b) => a != b)
+    (l,s)
+def set_to_tuple(set: Set[String]): (String, String) = 
+    if set.size == 2 then
+        (set.head, set.tail.head)
+    else
+        throw IllegalArgumentException(s"set not size 2, given ${set}")
+
+def unique_count(tup : (String, String, String)): Int = 
+    val (a,b,c) = tup
+    Set(a,b,c).size
+
+def find_merges(instr: List[String]): Set[(String, String)] = 
+    val triple_rel = find_triple_relations(instr)
+    def find_circle(size: Int): Iterator[(String, String)] = 
+        triple_rel.subsets(size).flatMap(sets => 
+            if sets.map(_._1).size == size && sets.flatMap(_._2).size == size then
+                println(s"Found $size circle")
+                sets.map(_._1).subsets(2).map(set_to_tuple)
+            else
+                None
+        )
+    val twos = triple_rel.subsets(2).flatMap(pair => 
+        val (a, back) = pair.head
+        val (b, oBack) = pair.tail.head
+        if a != b then
+            None
+        else 
+            val intersec = back.intersect(oBack)
+            if intersec.size == 1 then
+                Some(set_to_tuple((oBack ++ back) -- intersec))
+            else
+                None
+        )
+    (twos ++ Range(2, 5).flatMap(find_circle)).map((a,b) => if b == "X" then (b,a) else (a,b)).toSet
+def merge_until_done(instr: List[String]): List[String] = 
+    def merge_until(instr: List[String], toMerge: Set[(String, String)]): (List[String], Set[(String, String)]) = 
+        if toMerge.nonEmpty then
+            val (a,b) = toMerge.head
+            val res = merge(a,b, instr, toMerge.tail)
+            merge_until(res._1, res._2)
+        else
+            (instr, toMerge)
+    val toMerge = find_merges(instr)
+    println(s"Found ${toMerge.size} merges")
+    if toMerge.nonEmpty then
+        merge_until_done(merge_until(instr, toMerge)._1)
+    else
+        instr
+
+def infer_zeros(instr: List[String]): List[String] =
+    instr ++ find_triple_relations(instr).flatMap(rel => 
+        val (a,back) = rel
+        val b = back.head
+        val c = back.tail.head
+        if a == b || a == c then
+            Some(s"$a is at 0,0")
+        else
+            None
+    ).toList
+
+@main def AOC2026072(args: String*): Unit =
+    val instructions = scala.io.Source.fromFile("2026/07/input").getLines().map(parse).toMap
+    val coordinates = resolve(instructions)
+    println(coordinates("SHOVEL"))
+
+    val instructs = scala.io.Source.fromFile("2026/07/input").getLines().toList
+    val mergedInstrcuts = infer_zeros(merge_until_done(instructs)).toSet.toList
+    Files.writeString(Path.of("2026/07/merged_input"), mergedInstrcuts.mkString("\n"))
+    val all = resolve_until_stable(Map(), mergedInstrcuts)
+    println(s"X = ${all.get("X")}")
+    val coors = correlation(mergedInstrcuts)
+    println(find_related("X", coors, 3).map(n => (n, all.get(n))))
+
+    val csv = "x,y,name\n" + all.map((k,v) => v._1 + "," + v._2 + "," + k).mkString("\n")
+    java.nio.file.Files.writeString(Path.of("2026/07/coords.csv"), csv)
+
+    /*
+    //println(coordinates.keys)
+
+    /*val maxCount = coordinates.filter((k,v) => v.isDefined).map(_._2).foldLeft(Map[(Int, Int), Int]())((map, coord) => map + ((coord.get, map.getOrElse(coord.get, 0) + 1)))
+    println(maxCount.filter((k, v) => v > 1))*/
+    //println(coordinates.filter((k,v) => v.isEmpty).map((k, v) => k))
+    //println(coordinates.filter((k,v) => v.isDefined).map((k, v) => k))
+    println(coordinates.filter((k,v) => v.isDefined).map((k, v) => k).filter(name => name.contains('Q')))
+    val matrix: Map[(Int, Int), String] = coordinates.filter((k,v) => v.isDefined).map((id, xy) => xy.get -> id)
+    println(matrix((15512,14274)))
+    val xRange = (matrix.keys.map(_._1).min, matrix.keys.map(_._1).max)
+    val yRange = (matrix.keys.map(_._2).min, matrix.keys.map(_._2).max)
+    println(s"$xRange, $yRange")
+
+    val coords = matrix.keySet
+    val xs = for 
+        (aX, aY) <- coords
+        (bX, bY) <- coords
+        if (aX + bX) % 2 == 0 && (aY + bY) % 2 == 0 
+        (cX, cY) <- coords
+        (dX, dY) <- coords
+        if (aX + bX) == (cX + dX) && (aY + bY) == (cY + dY)
+        if Set(aX, bX, cX, dX).size == 4 && Set(aY, bY, cY, dY).size == 4
+        center = ((aX + bX) / 2, (aY + bY) / 2)
+        size = Math.abs(aX - center._1) + Math.abs(aY - center._2)
+    yield (size, center)
+    println("Cross")
+    println(xs.toList.sortBy(_._1).reverse)
+    val maxHits = coords.map(c => c -> count_neighboorhood(coords)(c)).toList.sortBy((k, v) => v).reverse
+    println(maxHits.slice(0, 10))
+    
+    val csv = "x,y,name\n" + coordinates.filter((k,v) => v.isDefined).map((k,v) => v.get._1 + "," + v.get._2 + "," + k).mkString("\n")
+    java.nio.file.Files.writeString(Path.of("2026/07/coords.csv"), csv)
+    /*
+    val width = grid_size._1 + 1 - min._1
+    //val height = grid_size._1 + 1 - min._1
+    val header = "|" + " |"* width + "\n|" + "-|"*width + "\n"
+    val body = Range(min._1, grid_size._1 + 1).map(x => Range(min._2, grid_size._2 + 1).map(y => matrix.getOrElse((x,y), "").toString()).mkString("|", "|", "|")).mkString(
+        "\n"
+    )
+    val table = header + body
+    // Markdown table
+    println(table)
+    java.nio.file.Files.writeString(Path.of("2026/07/table"), table)*/*/
