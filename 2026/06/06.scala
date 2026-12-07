@@ -61,6 +61,19 @@ def assign_coordinates(connections: Connections): (x: Map[Int, Int], y: Map[Int,
     
     (xCoords, yCoords)
 
+def remove_outer_layer(connections: Connections): Connections =
+    val outer_layer = connections.filter((id, cons) => cons.size < 4).keySet
+    for 
+        (id, cons) <- connections
+        if cons.size == 4
+    yield (id, cons -- outer_layer)
+
+def all_layers(connections: Connections): List[Connections] = 
+    if connections.isEmpty then
+        List()
+    else
+        List(connections) ++ all_layers(remove_outer_layer(connections))
+
 @main def AOC2026(args: String*): Unit =
     val init: Connections = Map[Int, Set[Int]]().withDefaultValue(Set[Int]())
     val connections = scala.io.Source.fromFile("2026/06/input").getLines().foldLeft(init)(parse)
@@ -96,3 +109,7 @@ def assign_coordinates(connections: Connections): (x: Map[Int, Int], y: Map[Int,
     )
     // Markdown table
     println(header + body)
+
+    val layers = all_layers(connections)
+    val layerWithAllThree = layers.filter(l => l.contains(1) && l.contains(2) && l.contains(3)).last
+    println(layerWithAllThree)
