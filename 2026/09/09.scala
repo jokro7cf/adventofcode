@@ -25,8 +25,9 @@ def getNeighbours(board: Board, row: Int, col: Int): Neighbours =
     val below = board((row+1, col))
     (left = left, right = right, above = above, below = below)
 
+def is_one_of(c: Char)(a: Char, b: Char, d: Char, e: Char) = c == a || c == b || c == d || c == e
+def is_one_of(c: Char)(a: Char, b: Char, d: Char) = c == a || c == b || c == d
 def neighborCanConnect(nghb: Neighbours): NeighbourConnections = 
-    def is_one_of(c: Char)(a: Char, b: Char, d: Char, e: Char) = c == a || c == b || c == d || c == e
     val (left = left, right = right, above = above, below = below) = nghb
     val leftConnected = is_one_of(left)('-', 'F', 'L', '.')
     val rightConnected = is_one_of(right)('-', '7', 'J', '.')
@@ -34,8 +35,7 @@ def neighborCanConnect(nghb: Neighbours): NeighbourConnections =
     val belowConnected = is_one_of(below)('|', 'L', 'J', '.')
     (left = leftConnected, right = rightConnected, above = aboveConnected, below = belowConnected)
 
-def neighborAreConnected(nghb: Neighbours) = 
-    def is_one_of(c: Char)(a: Char, b: Char, d: Char) = c == a || c == b || c == d
+def mustConnectedNeighbors(nghb: Neighbours) = 
     val (left = left, right = right, above = above, below = below) = nghb
     val leftConnected = is_one_of(left)('-', 'F', 'L')
     val rightConnected = is_one_of(right)('-', '7', 'J')
@@ -61,7 +61,7 @@ def infer(board: Board)(pos: (Int,Int), current: Char): Char =
                 case (below = true, left = true) => '7'
                 case _ => throw new RuntimeException("Two should be connected")
         else
-            neighborAreConnected(nghbO) match
+            mustConnectedNeighbors(nghbO) match
                 case (left = true, right = true) => '-'
                 case (left = true, above = true) => 'J'
                 case (right = true, above = true) => 'L'
@@ -70,37 +70,67 @@ def infer(board: Board)(pos: (Int,Int), current: Char): Char =
                 case (below = true, left = true) => '7'
                 case _ => current
 
-def compute_possible_shapes(): Array[Set[Char]] = 
-    def possible_shapes(canConnect: NeighbourConnections): Set[Char] =
+def possible_shapes(canConnect: NeighbourConnections, mustConnect: NeighbourConnections): Set[Char] =
+    def canBeOkay(canConnect: NeighbourConnections) = 
         (if canConnect.left && canConnect.right then Set('-') else Set() )++
         (if canConnect.left && canConnect.above then Set('J') else Set() )++ 
         (if canConnect.right && canConnect.above then Set('L') else Set()) ++ 
         (if canConnect.below && canConnect.above then Set('|') else Set()) ++ 
         (if canConnect.below && canConnect.right then Set('F') else Set()) ++
         (if canConnect.below && canConnect.left then Set('7') else Set())
-    val array = Array.fill[Set[Char]](16)(Set())
-    Set("left", "right", "above", "below").subsets(2).map(s =>
-        val cons = (left = s.contains("left"), right = s.contains("right") , above = s.contains("above"), below = s.contains("below"))
-        val shapes = possible_shapes(cons)
-        val index = connection_index(cons)
-        (index, shapes)
-    ).foreach((i, s) => array(i) = s)
+    val res = canBeOkay(canConnect).filter(shape =>
+        val leftHappy = if mustConnect.left then is_one_of(shape)('-', 'J', '7') else true
+        val rightHappy = if mustConnect.right then is_one_of(shape)('-', 'L', 'F') else true
+        val aboveHappy = if mustConnect.above then is_one_of(shape)('|', 'J', 'L') else true
+        val belowHappy = if mustConnect.below then is_one_of(shape)('|', '7', 'F') else true
+        leftHappy && rightHappy && aboveHappy && belowHappy
+    ).filter(s => noMoreThanTwoAreActive(mustConnect))
+    //println(s"Shapes $res okay for can=$canConnect and must = $mustConnect")
+    res
+
+def compute_possible_shapes(): Array[Set[Char]] = 
+    val array = Array.fill[Set[Char]](16 * 16)(Set())
+    def set_to_tuple(s: Set[String]): NeighbourConnections = (left = s.contains("left"), right = s.contains("right") , above = s.contains("above"), below = s.contains("below"))
+    val entries = for 
+        canConnect <- Set("left", "right", "above", "below").subsets()
+        mustConnect <- canConnect.subsets()
+    yield (set_to_tuple(canConnect), set_to_tuple(mustConnect), possible_shapes(set_to_tuple(canConnect), set_to_tuple(mustConnect)))
+    entries.foreach((can, must, set) => 
+        val there = array(connection_index(can, must))
+        if !there.isEmpty && there != set then
+            throw new RuntimeException("overwriting")
+        else
+            array(connection_index(can, must)) = set)
     println(array)
     array
-def connection_index(canConnect: NeighbourConnections): Int = 
+def connection_index(can: NeighbourConnections, must: NeighbourConnections): Int = 
     def asInt(bool: Boolean): Int = if bool then 1 else 0
-    asInt(canConnect.left) << 0 | asInt(canConnect.left) << 0 | asInt(canConnect.above) << 2 | asInt(canConnect.below) << 3 
+    val i = asInt(can.left) << 0 | asInt(can.right) << 1 | asInt(can.above) << 2 | asInt(can.below) << 3 | asInt(must.left) << 4 | asInt(must.right) << 5 | asInt(must.above) << 6 | asInt(must.below) << 7 
+    
+    //println(s"$i = $can $must ${i.toBinaryString}")
+    i
 
 val shape_combinations: Array[Set[Char]] = compute_possible_shapes()
 
+def noMoreThanTwoAreActive(connections: NeighbourConnections): Boolean = 
+    val (a,b,c,d) = connections
+    // at most two
+    !(a&&b&&c) && !(a&&b&&d) && !(a&&c&&d) && !(b&&c&&d)
 // Statically compute this in advance
 def fitting_shapes(neigbords: Neighbours) = 
-    /*val canConnect = neighborCanConnect(neigbords)
-    val (a,b,c,d) = canConnect
-    // Need exactly two
-    if a && b && c && d || (a^b^c^d) then Set()*/
-    shape_combinations(connection_index(neighborCanConnect(neigbords)))
-
+    /*
+    val (a,b,c,d) = neighborCanConnect(neigbords)
+    if a && b && c && d || (a^b^c^d) then 
+        Set()
+    else
+        val a = shape_combinations(connection_index(neighborCanConnect(neigbords)))*/
+    val can = neighborCanConnect(neigbords)
+    val must = mustConnectedNeighbors(neigbords)
+    val a = shape_combinations(connection_index(can, must))
+    /*if  a != possible_shapes(can, must) then
+            throw new RuntimeException(s"Wrong for ${can}, $must, given $a but should be ${{possible_shapes(can, must)}}")
+    else*/
+            a
 
 
 
@@ -120,6 +150,8 @@ def connectionOffsets(shape: Char): ((Int, Int), (Int, Int)) =
          case   'F' => ((0, 1), (1, 0))
         case '7'  => ((1, 0), (0, -1))
 
+def connectionOffsets_opt(shape: Char): Option[((Int, Int), (Int, Int))] = 
+    if shape != '.' then Some(connectionOffsets(shape)) else None
 
 
 // Asumming connections are correct
@@ -134,20 +166,33 @@ def find_component(board: Board, row: Int, col: Int, in_component: Set[(Int, Int
         find_component(board, b_pos._1, b_pos._2, in_component ++ Set(b_pos))
     else
         in_component
+def find_circle(board: Board, row: Int, col: Int, in_component: Set[(Int, Int)] = Set()) : Option[Set[(Int, Int)]] = 
+    val shape = board((row, col))
+    if shape == '.' then 
+        None
+    else
+        val ((a_row, a_col), (b_row, b_col)) = connectionOffsets(shape)
+        val (a_pos,b_pos) = ((row + a_row, col + a_col), (row + b_row, col + b_col))
+        if !in_component.contains(a_pos) then
+            find_circle(board, a_pos._1, a_pos._2, in_component ++ Set(a_pos))
+        else if !in_component.contains(b_pos) then
+            find_circle(board, b_pos._1, b_pos._2, in_component ++ Set(b_pos))
+        else
+            Some(in_component)
 
 def isClosed(board: Board, positions: Set[(Int, Int)]): Boolean =
     //println("is closed = ?") 
     find_component(board, positions.head._1, positions.head._2).equals(positions)
-    
+
 
 def fill_arbitrary(board: Board, open_pos: List[(Int, Int)], all_positions: Set[(Int, Int)]): Either[Board, Option[Set[(Int, Int)]]] = 
-    if Math.random() < 0.01 then println(open_pos.size)
+    if Math.random() < 0.001 then println(open_pos.size)
     if open_pos.isEmpty then
         if isClosed(board, all_positions) then Left(board) else Right(None)
     else if board(open_pos.head) != '.' then
         fill_arbitrary(board, open_pos.tail, all_positions)
     else
-        val pivot = 0 // Random().between(0, open_pos.size)
+        val pivot = 0 //Random().between(0, open_pos.size)
         val head = open_pos(pivot)
         val next = open_pos.slice(0, pivot) ++ open_pos.slice(pivot + 1, open_pos.size)
         //val split = open_pos.splitAt(pivot-1)
@@ -156,24 +201,31 @@ def fill_arbitrary(board: Board, open_pos: List[(Int, Int)], all_positions: Set[
         val neighbors = getNeighbours(board, head._1, head._2)
         val possible_shapes = fitting_shapes(neighbors)
         if possible_shapes.isEmpty then
-            //Right(Some(getNeighbourPos(head._1, head._2)))
-            Right(None)
+            Right(Some(getNeighbourPos(head._1, head._2)))
+            //Right(None)
         else
             def find_first_working(shapes: Set[Char]): Either[Board, Option[Set[(Int, Int)]]] = 
                 if shapes.isEmpty then
                     //Right(Some(getNeighbourPos(head._1, head._2)))
                     Right(None)
                 else
-                    fill_arbitrary(infer_until_stable(board + ((head, shapes.head))), next, all_positions) match 
-                        case Right(None) => find_first_working(shapes.tail)
-                        case Right(Some(blame)) => 
-                            if blame.contains(head) then 
-                                println(s"Our $head blame, testing next")
-                                find_first_working(shapes.tail)
-                            else
-                                println(s"not our $head blame = $blame, bubbling up")
-                                Right(Some(blame))
-                        case Left(board) => Left(board)
+                    val updatedBoard = board + ((head, shapes.head))
+                    find_circle(updatedBoard, head._1, head._2) match
+                        case Some(circle) if circle.size < all_positions.size => 
+                            //println("illegal circle")
+                            find_first_working(shapes.tail)
+                        case Some(_) => fill_arbitrary(updatedBoard, next, all_positions) // we should be done
+                        case None => 
+                            fill_arbitrary(updatedBoard, next, all_positions) match 
+                                case Right(None) => find_first_working(shapes.tail)
+                                case Right(Some(blame)) => 
+                                    if blame.contains(head) then 
+                                        //println(s"Our $head blame, testing next")
+                                        find_first_working(shapes.tail)
+                                    else
+                                        //println(s"not our $head blame = $blame, bubbling up")
+                                        Right(Some(blame))
+                                case Left(board) => Left(board)
             find_first_working(possible_shapes)
 
 def find_closed_variant(board: Board): Option[Board] = 
