@@ -186,13 +186,13 @@ def isClosed(board: Board, positions: Set[(Int, Int)]): Boolean =
 
 
 def fill_arbitrary(board: Board, open_pos: List[(Int, Int)], all_positions: Set[(Int, Int)]): Either[Board, Option[Set[(Int, Int)]]] = 
-    if Math.random() < 0.001 then println(open_pos.size)
+    if Math.random() < 0.0001 then println(open_pos.size)
     if open_pos.isEmpty then
         if isClosed(board, all_positions) then Left(board) else Right(None)
     else if board(open_pos.head) != '.' then
         fill_arbitrary(board, open_pos.tail, all_positions)
     else
-        val pivot = 0 //Random().between(0, open_pos.size)
+        val pivot = 0 // Random().between(0, open_pos.size)
         val head = open_pos(pivot)
         val next = open_pos.slice(0, pivot) ++ open_pos.slice(pivot + 1, open_pos.size)
         //val split = open_pos.splitAt(pivot-1)
@@ -201,8 +201,8 @@ def fill_arbitrary(board: Board, open_pos: List[(Int, Int)], all_positions: Set[
         val neighbors = getNeighbours(board, head._1, head._2)
         val possible_shapes = fitting_shapes(neighbors)
         if possible_shapes.isEmpty then
-            Right(Some(getNeighbourPos(head._1, head._2)))
-            //Right(None)
+            //Right(Some(getNeighbourPos(head._1, head._2)))
+            Right(None)
         else
             def find_first_working(shapes: Set[Char]): Either[Board, Option[Set[(Int, Int)]]] = 
                 if shapes.isEmpty then
@@ -264,7 +264,7 @@ def printCost(board: Board) =
     val board = read_board("2026/09/input")
     infer(board)((0,0), board((0,0)))
     val filledBoard = infer_until_stable(board)
-    println(filledBoard)
+    //println(filledBoard)
     //val filledExampleBoard = read_board("2026/09/example_result")
     //println(filledBoard == filledExampleBoard)
     //printBoard(filledBoard)
@@ -276,5 +276,5 @@ def printCost(board: Board) =
     printCost(closedExBoard)
     val closedBoard = find_closed_variant(filledBoard)
     println(s"Got a closed board? ${closedBoard.isDefined}")
-    closedBoard.foreach(printBoard)
+    //closedBoard.foreach(printBoard)
     closedBoard.foreach(printCost)
