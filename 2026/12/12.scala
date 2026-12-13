@@ -1,6 +1,7 @@
 package aoc2026.day12;
 
 import scala.collection.mutable.PriorityQueue
+import scala.annotation.nowarn
 
 case class Room(name: Char, recForm: List[String], mundaneForm: List[String], mundaneCost: Map[Char, Long])
 
@@ -13,6 +14,7 @@ def doorConnection(a: Char, b: Char) : Char =
         case ('b', 'l') => '7'
         case ('b', 'r') => 'F'
         case ('l', 'r') => '-'
+        case _ => ???
 
 type Node = (Int, Int, Char)
 type Edges = Map[Set[Node], Long]
@@ -52,17 +54,18 @@ def get_reachable_nodes(edges: Edges)(node: Node) =
     def getOtherNode(edge: Set[Node]) = if edge.head == node then edge.tail.head else edge.head
     edges.filter((set, c) => set.contains(node)).map((set, c) => getOtherNode(set) -> c).toMap
 
-def getDoor(pos: (Int, Int)) = 
-        pos match
-            case (a,b) if a == 0 => 'a'
-            case (a,b) if b == 0 => 'l'
-            case (a,b) if a < b => 'r'
-            case (a,b) if a > b => 'b'
+def getDoor(pos: (Int, Int)): Char = 
+     pos match
+        case (a,b) if a == 0 => 'a'
+        case (a,b) if b == 0 => 'l'
+        case (a,b) if a < b => 'r'
+        case (a,b) if a > b => 'b'
+        case _ => ???
 
 def manhattan_dist(a: (Int, Int), b: (Int, Int)): Long = 
     Math.abs(a._1 - b._1) + Math.abs(a._2 - b._2)
 
-def bfs(start: (Int, Int), goal: (Int, Int), graph: Graph): Option[Long] = 
+def dijkstra(start: (Int, Int), goal: (Int, Int), graph: Graph): Option[Long] = 
     val (nodes, edges) = graph
     val endNode = (goal._1, goal._2, getDoor(goal))
 
@@ -81,6 +84,7 @@ def bfs(start: (Int, Int), goal: (Int, Int), graph: Graph): Option[Long] =
                 None
 
     val startNode = (start._1, start._2, getDoor(start))
+    // We are using A* and add manhatten distance to prioritize close positions
     val queue = PriorityQueue((startNode, 0L, manhattan_dist(start, goal)))(using Ordering.by[(Node, Long, Long), Long](entry => entry._2 + entry._3).reverse)
     visit(queue, Map())
 
@@ -93,7 +97,7 @@ def getCostOfPassing(floor: List[String], roomPassingCost: Function2[Char, Char,
     (for 
         twoDoors <- allDoors.subsets(2)
         asConChar = doorConnection(getDoor(twoDoors.head), getDoor(twoDoors.tail.head))
-        cost <- bfs(twoDoors.head, twoDoors.tail.head, graph)
+        cost <- dijkstra(twoDoors.head, twoDoors.tail.head, graph)
     yield (asConChar -> cost)).toMap
 
 def getMundanceCost(mundaneForm: List[String]) : Map[Char, Long] =
