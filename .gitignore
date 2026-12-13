@@ -11,3 +11,4 @@ project/**/metals.sbt
 .scala-build/
 .bsp
 .vscode/launch.json
+.vscode/
