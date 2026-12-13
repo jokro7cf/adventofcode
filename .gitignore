@@ -1,6 +1,4 @@
-input
-input_filled
-example_input
+input*
 example_*
 *.class
 *.log
