@@ -17,7 +17,19 @@ def doorConnection(a: Char, b: Char) : Char =
         case _ => ???
 
 type Node = (Int, Int, Char)
-type Edges = Map[Set[Node], Long]
+
+case class Edges(allEdges: Map[Set[Node], Long], byNode: Map[Node, List[(Node, Long)]])
+
+object Edges:
+    def fromAllEdges(edges: Map[Set[Node], Long]): Edges = 
+        val byNode = edges.foldLeft(Map[Node, List[(Node, Long)]]())((map, edge) => 
+            val (nodes, cost) = edge
+            val a = nodes.head
+            val b = nodes.iterator.drop(1).next()
+            map + ((a, map.getOrElse(a, List()).appended((b, cost)))) + 
+             ((b, map.getOrElse(b, List()).appended((a, cost))))
+        )
+        Edges(edges, byNode)
 
 type Graph = (List[Node], Edges)
 
@@ -48,11 +60,10 @@ def asGraph(floor: List[String], cost: Function2[Char, Char, Option[Long]]): Gra
             cols <- Range(0, floor.length).sliding(2)
             row <- Range(0, floor.length)
         yield Set((row, cols.head, 'r'), (row, cols.tail.head, 'l')) -> 1L).toMap
-    (vertices, edges ++ roomConnections)
+    (vertices, Edges.fromAllEdges(edges ++ roomConnections))
 
 def get_reachable_nodes(edges: Edges)(node: Node) = 
-    def getOtherNode(edge: Set[Node]) = if edge.head == node then edge.tail.head else edge.head
-    edges.filter((set, c) => set.contains(node)).map((set, c) => getOtherNode(set) -> c).toMap
+    edges.byNode.getOrElse(node, List())
 
 def getDoor(pos: (Int, Int)): Char = 
      pos match
@@ -79,7 +90,7 @@ def dijkstra(start: (Int, Int), goal: (Int, Int), graph: Graph): Option[Long] =
                     val reachableNewNodes = get_reachable_nodes(edges)(node)
                     val newQueue = queue.tail ++ reachableNewNodes.filterNot((k,c) => distances.contains(k))
                         .map((oNode, c) => (oNode, dist + c, manhattan_dist((oNode._1, oNode._2), (endNode._1, endNode._2))))
-                    visit(newQueue.filterNot(n => distances.contains(n._1)), newDists)
+                    visit(newQueue.filterNot(n => newDists.contains(n._1)), newDists)
             case None => 
                 None
 
@@ -133,7 +144,7 @@ def expandRec(rooms: List[Room], cost: Map[Char, Map[Char, Long]], count: Int): 
 @main def AOC2026(args: String*): Unit =
     val rooms = read_rooms("2026/12/input")
     val room = rooms(0)
-    println(rooms.map(r => r.mundaneCost))
+    //println(rooms.map(r => r.mundaneCost))
 
     val costs = expandRec(rooms, rooms.map(r => r.name -> r.mundaneCost).toMap, 9)
     println(costs)
