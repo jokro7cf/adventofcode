@@ -1,7 +1,6 @@
 package aoc2026.day12;
 
-import scala.collection.mutable.PriorityQueue
-import scala.annotation.nowarn
+import scala.collection.immutable.TreeSet
 
 case class Room(name: Char, recForm: List[String], mundaneForm: List[String], mundaneCost: Map[Char, Long])
 
@@ -34,10 +33,8 @@ object Edges:
 type Graph = (List[Node], Edges)
 
 def asGraph(floor: List[String], cost: Function2[Char, Char, Option[Long]]): Graph = 
-    val begin = System.nanoTime()
     val doors = Set('a', 'b', 'l', 'r')
     val twoDoorsSets = doors.subsets(2).toList
-    val interestingEdge = Set((3,0, 'a'), (3,0,'r'))
     val vertices = 
         for (row, rowI) <- floor.zipWithIndex
             (room, colI) <- row.zipWithIndex
@@ -80,23 +77,24 @@ def dijkstra(start: (Int, Int), goal: (Int, Int), graph: Graph): Option[Long] =
     val (nodes, edges) = graph
     val endNode = (goal._1, goal._2, getDoor(goal))
 
-    def visit(queue : PriorityQueue[(Node, Long, Long)], distances: Map[Node, Long]): Option[Long] = 
+    def visit(queue : TreeSet[(Node, Long, Long)], distances: Map[Node, Long]): Option[Long] = 
         queue.headOption match
             case Some((node,dist,_)) => 
                 if node == endNode then
                     Some(dist)
+                else if distances.contains(node) then visit(queue.tail, distances)
                 else
                     val newDists = distances + (node -> dist)
                     val reachableNewNodes = get_reachable_nodes(edges)(node)
                     val newQueue = queue.tail ++ reachableNewNodes.filterNot((k,c) => distances.contains(k))
                         .map((oNode, c) => (oNode, dist + c, manhattan_dist((oNode._1, oNode._2), (endNode._1, endNode._2))))
-                    visit(newQueue.filterNot(n => newDists.contains(n._1)), newDists)
+                    visit(newQueue, newDists)
             case None => 
                 None
 
     val startNode = (start._1, start._2, getDoor(start))
     // We are using A* and add manhatten distance to prioritize close positions
-    val queue = PriorityQueue((startNode, 0L, manhattan_dist(start, goal)))(using Ordering.by[(Node, Long, Long), Long](entry => entry._2 + entry._3).reverse)
+    val queue = TreeSet((startNode, 0L, manhattan_dist(start, goal)))(using Ordering.by[(Node, Long, Long), (Long, Node)](entry => (entry._2 + entry._3, entry._1)))
     visit(queue, Map())
 
 
