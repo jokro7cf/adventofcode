@@ -86,11 +86,10 @@ def dijkstra(start: (Int, Int), goal: (Int, Int), graph: Graph): Option[Long] =
                 else
                     val newDists = distances + (node -> dist)
                     val reachableNewNodes = get_reachable_nodes(edges)(node)
-                    val newQueue = queue.tail ++ reachableNewNodes.filterNot((k,c) => distances.contains(k))
+                    val newQueue = queue.tail ++ reachableNewNodes.filterNot((k,c) => newDists.contains(k))
                         .map((oNode, c) => (oNode, dist + c, manhattan_dist((oNode._1, oNode._2), (endNode._1, endNode._2))))
                     visit(newQueue, newDists)
-            case None => 
-                None
+            case None => None
 
     val startNode = (start._1, start._2, getDoor(start))
     // We are using A* and add manhatten distance to prioritize close positions
