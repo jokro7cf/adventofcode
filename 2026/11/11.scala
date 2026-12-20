@@ -55,8 +55,6 @@ case class MyInterval(l: IntervalBound, h: IntervalBound, lOpen: Boolean, hOpen:
     def contains(xNum: Long): Boolean =
         val x = MyInterval(IntervalBound.Number(xNum), IntervalBound.Number(xNum), false, false)
         intersect(x).filter(_ == x).isDefined
-        //a == x
-        //(if lOpen then x > l else x >= l) && (if hOpen then x < h else x <= h)
     def intersect(o: MyInterval) = 
         val (newL, newLOpen) =
             if o.l > l then
@@ -119,65 +117,9 @@ enum Operation:
             case Mirror(num) => MyInterval(interval.h.mirror(num.toLong), interval.l.mirror(num.toLong), interval.hOpen, interval.lOpen) 
             case Offset(num) => MyInterval(interval.l.offset(num.toLong), interval.h.offset(num.toLong), interval.lOpen, interval.hOpen)
 
-case class Trace(source: Interval, ops: List[Operation], cur_range: Interval):
-    def project_onto_source(constrain: Interval): Option[Interval] = 
-        val base = ops.foldRight(constrain)((op, interval) => op.unApplyAt(interval))
-        val newInt = intervalIntersect(source, base)
-        //println(s"$base intersect $source = $newInt ")
-        if newInt._1 <= newInt._2 then 
-            Some(newInt)
-        else 
-            None 
-    
-    def as_with_constrain(constrain: Interval) = 
-        val newCurRange = intervalIntersect(cur_range, constrain)
-        if nonEmpty(newCurRange) then
-            project_onto_source(constrain).map(newSource => Trace(newSource, ops, newCurRange))
-        else
-            None
-            
-
-    def as_after_op(op: Operation) = Some(Trace(source, ops ++ List(op), op.applyAt(cur_range))).filter(trace => nonEmpty(trace.cur_range))
-
-object Trace:
-    def initial(): Trace =
-        val all = (Double.NegativeInfinity, Double.PositiveInfinity)
-        Trace(all, List.empty, all)
-    
 
 def nonEmpty(interval: Interval) = interval._1 <= interval._2
 def intervalIntersect(a: Interval, b: Interval) = (Math.max(a._1, b._1), Math.min(a._2, b._2))
-
-def trace_instruction(trace: Trace, instr: String): Set[Trace] =
-    def gt(bound: String) = (bound.toDouble, Double.PositiveInfinity)
-    def lt(bound: String) = (Double.NegativeInfinity, bound.toDouble)
-    instr match
-        case s"acc = acc + $num if acc > $bound" => 
-            trace.as_with_constrain(gt(bound))
-                .flatMap(_.as_after_op(Operation.Offset(num.toLong)))
-                .toSet ++ 
-            trace.as_with_constrain(lt(bound))
-                .toSet
-        case s"acc = acc + $num if acc < $bound" =>
-            trace.as_with_constrain(lt(bound))
-                .flatMap(_.as_after_op(Operation.Offset(num.toLong)))
-                .toSet ++ 
-            trace.as_with_constrain(gt(bound))
-                .toSet
-        case s"acc = acc + $num" => trace.as_after_op(Operation.Offset(num.toLong)).toSet
-        case s"acc = $num - acc if acc > $bound" => 
-            trace.as_with_constrain(gt(bound))
-                .flatMap(_.as_after_op(Operation.Mirror(num.toLong)))
-                .toSet ++ 
-            trace.as_with_constrain(lt(bound))
-                .toSet
-        case s"acc = $num - acc if acc < $bound" =>
-            trace.as_with_constrain(lt(bound))
-                .flatMap(_.as_after_op(Operation.Mirror(num.toLong)))
-                .toSet ++ 
-            trace.as_with_constrain(gt(bound))
-                .toSet
-        case s"acc = $num - acc" => trace.as_after_op(Operation.Mirror(num.toLong)).toSet
 
 def instrInterval(interval: Interval, instr: String): Set[Interval] =
     def opFirst(intervals: (Option[Interval], Option[Interval]))(fun: Function[Double, Double]) = 
@@ -202,8 +144,6 @@ def instrMyInterval(interval: MyInterval, instr: String): List[MyInterval] =
         interval.intersect(constrains._1).map(op.applyAt).toList ++ interval.intersect(constrains._2).toList
         
 
-    //def correct(interval: MyInterval) = if interval._1 > interval._2 then (interval._2, interval._1) else interval
-
     instr match
         case s"acc = acc + $num if acc > $bound" => opFirst(constrainsgt(bound))(Operation.Offset(num.toLong))
         case s"acc = acc + $num if acc < $bound" => opFirst(constrainslt(bound))(Operation.Offset(num.toLong))
@@ -222,9 +162,6 @@ def unexec(instructs: List[String])(input: Long): Set[Long] =
         //val afterFiltering = reachableBy.filter(num => exec(followingInstructs)(num) == input)
         reachableBy
         )
-
-
-//def merge_intervals()
 
 
 def execInterval(instructs: List[String]): Map[Interval, Long] = 
@@ -253,15 +190,6 @@ def execMyInterval(instructs: List[String]): Map[MyInterval, Long] =
         res
     )
 
-def trace(instructs: List[String]): Set[Trace] = instructs.foldLeft(Set(Trace.initial()))((traces, inst) => 
-    println(s"${traces.size} with ${traces.map(_.cur_range).size} unique intervals")
-    val newTraces = traces.flatMap(trace => 
-        val n = trace_instruction(trace, inst)
-        if inst == instructs(4) then
-            println(s"1 became ${n.size} with instruct $inst")
-        n)
-    newTraces.map(t => (t.source, t.cur_range) -> t).toMap.values.toSet
-)
 def contains2026(int: Interval): Boolean =
     int._1 <= 2026 && int._2 >= 2026
 
@@ -277,9 +205,3 @@ def contains2026(int: Interval): Boolean =
 
     //println(execMyInterval(instructs))
     println(execMyInterval(instructs).filter((myInt, k) => myInt.contains(2026)).map(_._2).sum)
-
-    //println(instructs.foldRight(Set(2026L))((instr, set) => set.flatMap(acc => reverseInstr(acc, instr))).map(exec(instructs)).filter(_ == 2026))
-    //println(unexec(instructs)(2026))
-    /*val traces = trace(instructs)
-    println(traces.filter(trace => contains2026(trace.cur_range)).size)
-    println(traces.filter(trace => contains2026(trace.cur_range)).map(_.source))*/
