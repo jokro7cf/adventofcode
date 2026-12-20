@@ -50,7 +50,6 @@ def infer(board: Board)(pos: (Int,Int), current: Char): Char =
         val nghbO = getNeighbours(board, row, col)
         val canConnect = neighborCanConnect(nghbO)
         val conSum: Int = List(canConnect.above, canConnect.below, canConnect.left, canConnect.right).count(a => a)
-        //val nghbList = List(nghb.above, nghb.below, nghb.left, nghb.right)
         if conSum == 2 then
             canConnect match
                 case (left = true, right = true) => '-'
@@ -85,7 +84,6 @@ def possible_shapes(canConnect: NeighbourConnections, mustConnect: NeighbourConn
         val belowHappy = if mustConnect.below then is_one_of(shape)('|', '7', 'F') else true
         leftHappy && rightHappy && aboveHappy && belowHappy
     ).filter(s => noMoreThanTwoAreActive(mustConnect))
-    //println(s"Shapes $res okay for can=$canConnect and must = $mustConnect")
     res
 
 def compute_possible_shapes(): Array[Set[Char]] = 
@@ -105,10 +103,7 @@ def compute_possible_shapes(): Array[Set[Char]] =
     array
 def connection_index(can: NeighbourConnections, must: NeighbourConnections): Int = 
     def asInt(bool: Boolean): Int = if bool then 1 else 0
-    val i = asInt(can.left) << 0 | asInt(can.right) << 1 | asInt(can.above) << 2 | asInt(can.below) << 3 | asInt(must.left) << 4 | asInt(must.right) << 5 | asInt(must.above) << 6 | asInt(must.below) << 7 
-    
-    //println(s"$i = $can $must ${i.toBinaryString}")
-    i
+    asInt(can.left) << 0 | asInt(can.right) << 1 | asInt(can.above) << 2 | asInt(can.below) << 3 | asInt(must.left) << 4 | asInt(must.right) << 5 | asInt(must.above) << 6 | asInt(must.below) << 7 
 
 val shape_combinations: Array[Set[Char]] = compute_possible_shapes()
 
@@ -116,22 +111,11 @@ def noMoreThanTwoAreActive(connections: NeighbourConnections): Boolean =
     val (a,b,c,d) = connections
     // at most two
     !(a&&b&&c) && !(a&&b&&d) && !(a&&c&&d) && !(b&&c&&d)
-// Statically compute this in advance
+
 def fitting_shapes(neigbords: Neighbours) = 
-    /*
-    val (a,b,c,d) = neighborCanConnect(neigbords)
-    if a && b && c && d || (a^b^c^d) then 
-        Set()
-    else
-        val a = shape_combinations(connection_index(neighborCanConnect(neigbords)))*/
     val can = neighborCanConnect(neigbords)
     val must = mustConnectedNeighbors(neigbords)
-    val a = shape_combinations(connection_index(can, must))
-    /*if  a != possible_shapes(can, must) then
-            throw new RuntimeException(s"Wrong for ${can}, $must, given $a but should be ${{possible_shapes(can, must)}}")
-    else*/
-            a
-
+    shape_combinations(connection_index(can, must))
 
 
 def infer_until_stable(board: Board) : Board =
@@ -185,46 +169,31 @@ def isClosed(board: Board, positions: Set[(Int, Int)]): Boolean =
     find_component(board, positions.head._1, positions.head._2).equals(positions)
 
 
-def fill_arbitrary(board: Board, open_pos: List[(Int, Int)], all_positions: Set[(Int, Int)]): Either[Board, Option[Set[(Int, Int)]]] = 
+def fill_arbitrary(board: Board, open_pos: List[(Int, Int)], all_positions: Set[(Int, Int)]): Either[Board, None.type] = 
     if Math.random() < 0.0001 then println(open_pos.size)
     if open_pos.isEmpty then
         if isClosed(board, all_positions) then Left(board) else Right(None)
     else if board(open_pos.head) != '.' then
         fill_arbitrary(board, open_pos.tail, all_positions)
     else
-        val pivot = 0 // Random().between(0, open_pos.size)
-        val head = open_pos(pivot)
-        val next = open_pos.slice(0, pivot) ++ open_pos.slice(pivot + 1, open_pos.size)
-        //val split = open_pos.splitAt(pivot-1)
-        //val next = split._1.dropRight(1) ++ split._2.tail
-        if (1 + next.size) != open_pos.size then throw new RuntimeException("Split not right")
-        val neighbors = getNeighbours(board, head._1, head._2)
-        val possible_shapes = fitting_shapes(neighbors)
+        val head = open_pos.head
+        val next = open_pos.tail
+        val possible_shapes = fitting_shapes(getNeighbours(board, head._1, head._2))
         if possible_shapes.isEmpty then
-            //Right(Some(getNeighbourPos(head._1, head._2)))
             Right(None)
         else
-            def find_first_working(shapes: Set[Char]): Either[Board, Option[Set[(Int, Int)]]] = 
+            def find_first_working(shapes: Set[Char]): Either[Board, None.type] = 
                 if shapes.isEmpty then
-                    //Right(Some(getNeighbourPos(head._1, head._2)))
                     Right(None)
                 else
                     val updatedBoard = board + ((head, shapes.head))
                     find_circle(updatedBoard, head._1, head._2) match
                         case Some(circle) if circle.size < all_positions.size => 
-                            //println("illegal circle")
                             find_first_working(shapes.tail)
                         case Some(_) => fill_arbitrary(updatedBoard, next, all_positions) // we should be done
                         case None => 
                             fill_arbitrary(updatedBoard, next, all_positions) match 
                                 case Right(None) => find_first_working(shapes.tail)
-                                case Right(Some(blame)) => 
-                                    if blame.contains(head) then 
-                                        //println(s"Our $head blame, testing next")
-                                        find_first_working(shapes.tail)
-                                    else
-                                        //println(s"not our $head blame = $blame, bubbling up")
-                                        Right(Some(blame))
                                 case Left(board) => Left(board)
             find_first_working(possible_shapes)
 
