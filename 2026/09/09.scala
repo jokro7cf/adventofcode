@@ -12,8 +12,9 @@ type Neighbours = (left: Char, right: Char, above: Char, below: Char)
 type NeighbourConnections = (left : Boolean, right : Boolean, above : Boolean, below : Boolean)
 
 
-def getNeighbourPos(row: Int, col : Int) =
-    Set((row, col - 1),
+def getNeighbourPos(pos: (Int, Int)) =
+    val (row, col) = pos
+    List((row, col - 1),
     (row, col + 1),
     (row-1, col),
     (row+1, col))
@@ -128,14 +129,25 @@ def infer_until_stable(board: Board) : Board =
 def connectionOffsets(shape: Char): ((Int, Int), (Int, Int)) = 
     shape match
         case '-' => ((0, -1), (0, 1))
-         case   'J' => ((-1, 0), (0, -1))
-         case   'L' => ((-1, 0), (0, 1))
-         case   '|' => ((-1, 0), (1, 0))
-         case   'F' => ((0, 1), (1, 0))
+        case 'J' => ((-1, 0), (0, -1))
+        case 'L' => ((-1, 0), (0, 1))
+        case '|' => ((-1, 0), (1, 0))
+        case 'F' => ((0, 1), (1, 0))
         case '7'  => ((1, 0), (0, -1))
 
 def connectionOffsets_opt(shape: Char): Option[((Int, Int), (Int, Int))] = 
     if shape != '.' then Some(connectionOffsets(shape)) else None
+
+def findPatch(board: Board, pos: (Int, Int), known: List[(Int, Int)] = List()) : List[(Int, Int)] = 
+    // DFS
+    getNeighbourPos(pos)
+        .filter(c => board(c) == '.')
+        .foldLeft(known)((lst, spot) => 
+            if !lst.contains(spot) then 
+                findPatch(board, spot, lst.appended(spot))
+            else
+                lst
+        )
 
 
 // Asumming connections are correct
@@ -169,10 +181,10 @@ def isClosed(board: Board, positions: Set[(Int, Int)]): Boolean =
     find_component(board, positions.head._1, positions.head._2).equals(positions)
 
 
-def fill_arbitrary(board: Board, open_pos: List[(Int, Int)], all_positions: Set[(Int, Int)]): Either[Board, None.type] = 
+def fill_arbitrary(board: Board, open_pos: List[(Int, Int)], all_positions: Set[(Int, Int)]): Option[Board] = 
     if Math.random() < 0.0001 then println(open_pos.size)
     if open_pos.isEmpty then
-        if isClosed(board, all_positions) then Left(board) else Right(None)
+        if isClosed(board, all_positions) then Some(board) else None
     else if board(open_pos.head) != '.' then
         fill_arbitrary(board, open_pos.tail, all_positions)
     else
@@ -180,11 +192,11 @@ def fill_arbitrary(board: Board, open_pos: List[(Int, Int)], all_positions: Set[
         val next = open_pos.tail
         val possible_shapes = fitting_shapes(getNeighbours(board, head._1, head._2))
         if possible_shapes.isEmpty then
-            Right(None)
+            None
         else
-            def find_first_working(shapes: Set[Char]): Either[Board, None.type] = 
+            def find_first_working(shapes: Set[Char]): Option[Board] = 
                 if shapes.isEmpty then
-                    Right(None)
+                    None
                 else
                     val updatedBoard = board + ((head, shapes.head))
                     find_circle(updatedBoard, head._1, head._2) match
@@ -193,15 +205,27 @@ def fill_arbitrary(board: Board, open_pos: List[(Int, Int)], all_positions: Set[
                         case Some(_) => fill_arbitrary(updatedBoard, next, all_positions) // we should be done
                         case None => 
                             fill_arbitrary(updatedBoard, next, all_positions) match 
-                                case Right(None) => find_first_working(shapes.tail)
-                                case Left(board) => Left(board)
+                                case None => find_first_working(shapes.tail)
+                                case Some(board) => Some(board)
             find_first_working(possible_shapes)
 
+def groupByPatches(board: Board, positions: Set[(Int, Int)]): List[(Int, Int)] = 
+    def partitionIntoPatches(positions: Set[(Int, Int)]): List[List[(Int, Int)]] = 
+        positions.headOption match
+            case Some(value) =>
+                val patch = findPatch(board, value)
+                println(s"patch with size ${patch.size}")
+                partitionIntoPatches(positions -- patch).appended(patch)
+            case None => List()
+    partitionIntoPatches(positions).sortBy(_.min).flatten
+    
+
 def find_closed_variant(board: Board): Option[Board] = 
-    val res = fill_arbitrary(board, board.filter((k,v) => v == '.').keySet.toList.sorted, board.filter((k,v) => v != '#').keySet)
+    val spots = board.filter((k,v) => v == '.').keySet
+    val res = fill_arbitrary(board, groupByPatches(board, spots), board.filter((k,v) => v != '#').keySet)
     res match
-        case Left(closedBoard) => Some(closedBoard)
-        case Right(_) => None
+        case Some(closedBoard) => Some(closedBoard)
+        case None => None
     
 def cost_of_shape(char: Char) =
     char match
@@ -240,9 +264,9 @@ def printCost(board: Board) =
     printCost(filledBoard)
     Files.writeString(Path.of("2026/09/input_filled"), formatBoard(filledBoard))
 
-    val closedExBoard = read_board("2026/09/example_closed")
-    println(isClosed(closedExBoard, closedExBoard.filter((k,v) => v != '#').keySet))
-    printCost(closedExBoard)
+    //val closedExBoard = read_board("2026/09/example_closed")
+    //println(isClosed(closedExBoard, closedExBoard.filter((k,v) => v != '#').keySet))
+    //printCost(closedExBoard)
     val closedBoard = find_closed_variant(filledBoard)
     println(s"Got a closed board? ${closedBoard.isDefined}")
     //closedBoard.foreach(printBoard)
